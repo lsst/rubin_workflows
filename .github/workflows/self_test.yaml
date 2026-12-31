@@ -123,3 +123,27 @@ jobs:
         run: |
           echo "unchanged skip=${UNCHANGED} changed skip=${CHANGED} released skip=${RELEASED}"
           [ "${UNCHANGED}" = "true" ] && [ "${CHANGED}" = "false" ] && [ "${RELEASED}" = "true" ]
+
+  # This repository is expected to have no findings.
+  zizmor:
+    uses: ./.github/workflows/zizmor.yaml
+
+  # analysis_tools w.2026.52 predates hardening its workflows, so the audit
+  # must report findings.
+  zizmor_findings:
+    uses: ./.github/workflows/zizmor.yaml
+    with:
+      repository: "lsst/analysis_tools"
+      ref: "w.2026.52"
+      fail: false
+
+  zizmor_result:
+    needs: [zizmor_findings]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check findings were reported
+        env:
+          FINDINGS: ${{ needs.zizmor_findings.outputs.findings }}
+        run: |
+          echo "findings=${FINDINGS}"
+          [ "${FINDINGS}" -gt 0 ]

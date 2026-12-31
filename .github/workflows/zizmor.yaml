@@ -1,0 +1,100 @@
+name: Audit workflows with zizmor
+
+# Audit the GitHub Actions workflows, composite actions and dependabot
+# configuration of a repository with zizmor and annotate each finding.
+#
+# A repository without its own zizmor configuration (zizmor.yml or
+# .github/zizmor.yml) is audited with a default configuration that allows
+# the reusable workflows of this repository to be referenced by branch,
+# since they are referenced as @main, and requires every other action to
+# be pinned to a commit SHA. A repository with its own configuration
+# should include an equivalent unpinned-uses policy. A finding that is
+# not a problem for a repository can be suppressed where it occurs with a
+# "# zizmor: ignore[<audit>]" comment that explains why.
+
+on:
+  workflow_call:
+    inputs:
+      min-severity:
+        description: "Only report findings of at least this severity: informational, low, medium or high."
+        default: "medium"
+        required: false
+        type: string
+      fail:
+        description: "Fail the job if there are any findings."
+        default: true
+        required: false
+        type: boolean
+      repository:
+        description: "Repository to check out, as owner/name. Defaults to the calling repository."
+        default: ""
+        required: false
+        type: string
+      ref:
+        description: "Branch, tag or SHA of the repository to check out. Defaults to the ref of the triggering event."
+        default: ""
+        required: false
+        type: string
+    outputs:
+      findings:
+        description: "The number of findings reported."
+        value: ${{ jobs.zizmor.outputs.findings }}
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    outputs:
+      findings: ${{ steps.zizmor.outputs.findings }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: "0.12.5"
+          enable-cache: false
+
+      - name: Run zizmor
+        id: zizmor
+        env:
+          # The online audits look up the actions that are used, which
+          # needs only read access.
+          GH_TOKEN: ${{ github.token }}
+          MIN_SEVERITY: ${{ inputs.min-severity }}
+          FAIL: ${{ inputs.fail }}
+        run: |
+          zizmor=(uvx zizmor==1.33.1 --min-severity "${MIN_SEVERITY}")
+          has_config=false
+          for config in zizmor.yml zizmor.yaml .github/zizmor.yml .github/zizmor.yaml; do
+            if [ -e "${config}" ]; then
+              echo "Using the repository configuration ${config}"
+              has_config=true
+            fi
+          done
+          if [ "${has_config}" = "false" ]; then
+            cat > "${RUNNER_TEMP}/zizmor.yml" <<'EOF'
+          rules:
+            unpinned-uses:
+              config:
+                policies:
+                  "lsst/rubin_workflows/*": ref-pin
+                  "*": hash-pin
+          EOF
+            zizmor+=(--config "${RUNNER_TEMP}/zizmor.yml")
+          fi
+
+          "${zizmor[@]}" --format github --no-exit-codes .
+          findings=$("${zizmor[@]}" --format json --no-exit-codes . | jq length)
+          echo "Findings: ${findings}"
+          echo "findings=${findings}" >> "${GITHUB_OUTPUT}"
+          if [ "${findings}" -gt 0 ] && [ "${FAIL}" = "true" ]; then
+            echo "::error::zizmor reported ${findings} finding(s); see the annotations."
+            exit 1
+          fi
