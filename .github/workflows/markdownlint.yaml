@@ -3,11 +3,16 @@ name: Lint Markdown Files
 on:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Run linter
-        uses: actionshub/markdownlint@main
+        uses: actionshub/markdownlint@6c82ff529253530dfbf75c37570876c52692835f  # v3.1.4
