@@ -88,3 +88,38 @@ jobs:
       contents: read
       pull-requests: read
     uses: ./.github/workflows/rebase_checker.yaml
+
+  # utils w.2026.52 shares its commit with earlier weekly tags.
+  check_changes_unchanged:
+    uses: ./.github/workflows/check_changes.yaml
+    with:
+      repository: "lsst/utils"
+      ref: "w.2026.52"
+
+  # pipe_base w.2026.52 is the only weekly tag on its commit.
+  check_changes_changed:
+    uses: ./.github/workflows/check_changes.yaml
+    with:
+      repository: "lsst/pipe_base"
+      ref: "w.2026.52"
+
+  # daf_butler w.2026.50 is the only weekly tag on a commit that also has
+  # release tags, so it builds as an already uploaded release.
+  check_changes_released:
+    uses: ./.github/workflows/check_changes.yaml
+    with:
+      repository: "lsst/daf_butler"
+      ref: "w.2026.50"
+
+  check_changes_result:
+    needs: [check_changes_unchanged, check_changes_changed, check_changes_released]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check skip outputs
+        env:
+          UNCHANGED: ${{ needs.check_changes_unchanged.outputs.skip }}
+          CHANGED: ${{ needs.check_changes_changed.outputs.skip }}
+          RELEASED: ${{ needs.check_changes_released.outputs.skip }}
+        run: |
+          echo "unchanged skip=${UNCHANGED} changed skip=${CHANGED} released skip=${RELEASED}"
+          [ "${UNCHANGED}" = "true" ] && [ "${CHANGED}" = "false" ] && [ "${RELEASED}" = "true" ]
