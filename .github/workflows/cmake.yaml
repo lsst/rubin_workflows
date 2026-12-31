@@ -2,15 +2,32 @@ name: cmake
 
 on:
   workflow_call:
+    inputs:
+      repository:
+        description: "Repository to check out, as owner/name. Defaults to the calling repository."
+        default: ""
+        required: false
+        type: string
+      ref:
+        description: "Branch, tag or SHA of the repository to check out. Defaults to the ref of the triggering event."
+        default: ""
+        required: false
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   cmake:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # Need to clone everything for the git tags.
           fetch-depth: 0
+          persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
 
       - name: Update ubuntu
         run: |
@@ -18,7 +35,7 @@ jobs:
           sudo apt-get install crudini
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
 
@@ -33,6 +50,8 @@ jobs:
         run: |
           if [ -e cmake.ini ]
           then
+            # The value is a space-separated list of packages.
+            # shellcheck disable=SC2086
             pkg=$(crudini --get cmake.ini ubuntu install 2>/dev/null) && \
               sudo apt-get install ${pkg} || true
           fi
@@ -41,6 +60,8 @@ jobs:
         run: |
           if [ -e cmake.ini ]
           then
+            # The value is a space-separated list of packages.
+            # shellcheck disable=SC2086
             pkg=$(crudini --get cmake.ini pip install 2>/dev/null) && \
               uv pip install --system ${pkg} || true
           fi
@@ -48,18 +69,18 @@ jobs:
       - name: CMake configure
         run: |
           cmake \
-            -DCMAKE_INSTALL_PREFIX=${{github.workspace}}/build/install \
-            -B ${{github.workspace}}/build
+            -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}/build/install" \
+            -B "${GITHUB_WORKSPACE}/build"
 
       - name: CMake build
-        run: cmake --build ${{github.workspace}}/build --parallel `nproc`
+        run: cmake --build "${GITHUB_WORKSPACE}/build" --parallel "$(nproc)"
 
       - name: CMake test
         working-directory: ${{github.workspace}}/build
         run: ctest
 
       - name: CMake install
-        run: cmake --build ${{github.workspace}}/build --target install
+        run: cmake --build "${GITHUB_WORKSPACE}/build" --target install
 
       - name: Python tests
         env:

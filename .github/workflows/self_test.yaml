@@ -1,0 +1,90 @@
+# Run the reusable workflows from this commit against real packages, so
+# that changes are exercised before they reach the callers that use @main.
+# Each package is pinned to a ref at which the checks are known to pass so
+# that failures point at this repository rather than at the package.
+# Together the formatting packages cover each formatter, linter and isort
+# choice made by the tooling detection in formatting.yaml.
+name: Self test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  formatting:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Formatter / linter / isort chosen for each package.
+        package:
+          - {repository: "lsst/utils", ref: "w.2026.52"}  # ruff / ruff / ruff
+          - {repository: "lsst/cell_coadds", ref: "w.2026.52"}  # black / ruff / ruff
+          - {repository: "lsst/daf_relation", ref: "29.2.2"}  # black / ruff / isort
+          - {repository: "lsst/scarlet_lite", ref: "w.2026.52"}  # black / flake8 / isort
+          - {repository: "lsst/ctrl_platform_s3df", ref: "w.2026.52"}  # none / flake8 / none
+    uses: ./.github/workflows/formatting.yaml
+    with:
+      repository: ${{ matrix.package.repository }}
+      ref: ${{ matrix.package.ref }}
+
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - {repository: "lsst/alert_packet", ref: "w.2026.52"}
+          - {repository: "lsst/ctrl_platform_s3df", ref: "w.2026.52"}
+    uses: ./.github/workflows/lint.yaml
+    with:
+      repository: ${{ matrix.package.repository }}
+      ref: ${{ matrix.package.ref }}
+
+  mypy:
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - {repository: "lsst/utils", ref: "w.2026.52"}
+          - {repository: "lsst/cell_coadds", ref: "w.2026.52"}
+    uses: ./.github/workflows/mypy.yaml
+    with:
+      repository: ${{ matrix.package.repository }}
+      ref: ${{ matrix.package.ref }}
+
+  docstyle:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Callers rely on args being evaluated by the shell.
+        args:
+          - "python/lsst/"
+          - "$(find python -name '*.py')"
+    uses: ./.github/workflows/docstyle.yaml
+    with:
+      args: ${{ matrix.args }}
+      repository: "lsst/utils"
+      ref: "w.2026.52"
+
+  yamllint:
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - {repository: "lsst/utils", ref: "w.2026.52"}
+          - {repository: "lsst/scarlet_lite", ref: "w.2026.52"}
+    uses: ./.github/workflows/yamllint.yaml
+    with:
+      repository: ${{ matrix.package.repository }}
+      ref: ${{ matrix.package.ref }}
+
+  rebase_checker:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/rebase_checker.yaml

@@ -13,27 +13,45 @@ on:
         default: "python"
         required: false
         type: string
+      repository:
+        description: "Repository to check out, as owner/name. Defaults to the calling repository."
+        default: ""
+        required: false
+        type: string
+      ref:
+        description: "Branch, tag or SHA of the repository to check out. Defaults to the ref of the triggering event."
+        default: ""
+        required: false
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   mypy:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # Need to clone everything for the git tags.
           fetch-depth: 0
+          persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
 
       - name: Setup Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
           cache: "pip"
 
       - name: Install
+        env:
+          MYPY_PACKAGE: ${{ inputs.mypy_package }}
         run: |
           pip install uv
-          uv pip install --system '${{ inputs.mypy_package }}' pydantic lsst-versions
+          uv pip install --system "${MYPY_PACKAGE}" pydantic lsst-versions
 
       - name: Install types dependencies
         run: |
@@ -49,6 +67,10 @@ jobs:
           fi
 
       - name: Run mypy
+        env:
+          FOLDERS: ${{ inputs.folders }}
         run: |
           lsst-version . --write-version
-          mypy ${{ inputs.folders }}
+          # The input is evaluated by the shell so callers can use command
+          # substitution and globs to select what to check.
+          eval "mypy ${FOLDERS}"
