@@ -23,6 +23,16 @@ on:
         default: ">=6,<7"
         required: false
         type: string
+      repository:
+        description: "Repository to check out, as owner/name. Defaults to the calling repository."
+        default: ""
+        required: false
+        type: string
+      ref:
+        description: "Branch, tag or SHA of the repository to check out. Defaults to the ref of the triggering event."
+        default: ""
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -38,6 +48,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -97,6 +109,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -118,6 +132,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -132,6 +148,8 @@ jobs:
           uv pip install --system "black${BLACK_VERSION}"
       - name: Run black format
         run: |
+          # Paths are only passed when they exist and bin.src/* must expand.
+          # shellcheck disable=SC2046
           black --check --verbose --diff \
             $(test -e bin.src/ && echo 'bin.src/*') \
             $(test -e python/ && echo 'python/') \
@@ -144,6 +162,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -165,6 +185,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -188,6 +210,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -203,6 +227,8 @@ jobs:
 
       - name: Check package sorting
         run: |
+          # Paths are only passed when they exist.
+          # shellcheck disable=SC2046
           isort --df --check-only \
                $(test -e bin.src/ && echo 'bin.src/') \
                $(test -e python/ && echo 'python/') \

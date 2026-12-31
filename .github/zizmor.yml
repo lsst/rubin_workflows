@@ -1,0 +1,6 @@
+rules:
+  # The self-repository "$/" form of uses: is not yet understood by
+  # actionlint, and local reusable workflow calls with "./" already
+  # resolve to the calling commit.
+  self-repository:
+    disable: true

@@ -12,3 +12,15 @@ updates:
       monthly-batch:
         patterns:
           - "*"
+
+  # Pinned versions of the tools used to lint the workflows.
+  - package-ecosystem: "pip"
+    directory: "/.github"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      monthly-batch:
+        patterns:
+          - "*"
