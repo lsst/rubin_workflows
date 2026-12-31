@@ -1,0 +1,109 @@
+name: Check whether a weekly tag needs uploading
+
+# Every package receives each weekly tag, including packages that have not
+# changed since the previous weekly. The skip output lets the caller upload
+# a weekly tag only when the tagged commit has not already been released:
+#
+# * If the commit has an earlier weekly tag, that weekly was uploaded and
+#   the code is unchanged, so another upload would only add a redundant
+#   release to the package index.
+# * If lsst-versions gives the commit the version of a release tag on it,
+#   which it does whenever the commit has a release tag, that release was
+#   uploaded when it was tagged, so uploading again would duplicate an
+#   existing version.
+#
+# Only use this workflow with packages whose version is determined by
+# lsst-versions. Both rules depend on how lsst-versions derives a version
+# from the tags on a commit, and the check calls lsst-versions to get the
+# version a build will be given.
+
+on:
+  workflow_call:
+    inputs:
+      repository:
+        description: "Repository to check out, as owner/name. Defaults to the calling repository."
+        default: ""
+        required: false
+        type: string
+      ref:
+        description: "Branch, tag or SHA of the repository to check out. Defaults to the ref of the triggering event."
+        default: ""
+        required: false
+        type: string
+    outputs:
+      skip:
+        description: >-
+          'true' if the checked out commit has more than one weekly tag or
+          lsst-versions gives it the version of a release tag, otherwise 'false'.
+        value: ${{ jobs.check-changes.outputs.skip }}
+
+permissions:
+  contents: read
+
+jobs:
+  check-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Need all the tags.
+          fetch-depth: 0
+          persist-credentials: false
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: "0.12.5"
+          # This job decides whether a release is uploaded.
+          enable-cache: false
+
+      - name: Check the tags on the commit
+        id: check
+        shell: uv run --no-project --with lsst-versions==1.7.0 python {0}
+        run: |
+          import os
+          import subprocess
+
+          from lsst_versions import get_lsst_version
+          from packaging.version import InvalidVersion, Version
+
+
+          def run(*args):
+              return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+
+
+          sha = run("git", "rev-parse", "HEAD").strip()
+          tags = run("git", "tag", "--points-at", sha).split()
+          weeklies = [tag for tag in tags if tag.startswith("w.")]
+
+          # The version that a build of this commit will be given; the
+          # packages compute it with the same function.
+          version = get_lsst_version(".")
+
+          # Release tags on the commit that name that version.
+          releases = []
+          for tag in tags:
+              try:
+                  if Version(tag.removeprefix("v")) == Version(version):
+                      releases.append(tag)
+              except InvalidVersion:
+                  pass
+
+          print(f"Weekly tags on {sha}: {' '.join(weeklies) or 'none'}")
+          print(f"Version from lsst-versions: {version}")
+          if releases:
+              print(f"Version comes from release tag {' '.join(releases)}, which was uploaded; skip upload")
+              skip = True
+          elif len(weeklies) > 1:
+              print("Commit already has an earlier weekly tag; skip upload")
+              skip = True
+          else:
+              print("Enable upload")
+              skip = False
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fd:
+              print(f"skip={str(skip).lower()}", file=fd)
