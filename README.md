@@ -32,3 +32,29 @@ jobs:
 ```
 
 Release tags are always uploaded; only weekly tags consult `skip`.
+
+## Auditing workflows with zizmor
+
+`zizmor.yaml` audits a repository's GitHub Actions workflows, composite actions and dependabot configuration with [zizmor](https://docs.zizmor.sh) and annotates each finding on the pull request.
+By default the job fails on any finding of medium severity or higher; the `min-severity` and `fail` inputs change that.
+
+A repository without its own zizmor configuration is audited with a default that allows the reusable workflows in this repository to be referenced as `@main` and requires every other action to be pinned to a commit SHA.
+A repository that has its own `zizmor.yml` or `.github/zizmor.yml` should include an equivalent `unpinned-uses` policy.
+Suppress a finding that is not a problem for a repository where it occurs, with a comment that explains why, for example `# zizmor: ignore[cache-poisoning] the release job does not use this cache`.
+
+```yaml
+name: zizmor
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    uses: lsst/rubin_workflows/.github/workflows/zizmor.yaml@main
+```
